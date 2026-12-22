@@ -3282,20 +3282,16 @@ app.post("/api/change-password", asyncHandler(async (req, res) => {
   if (!dbAvailable) {
     const user = memoryUsers.find((u) => u.id === lowerId);
     if (!user) return res.status(404).json({ error: "User not found" });
-    if (user.role === "Admin") {
-      if (!currentPassword || !verifyPassword(currentPassword, user.password_hash)) {
-        return res.status(401).json({ error: "Current password is incorrect." });
-      }
+    if (!currentPassword || (!verifyPassword(currentPassword, user.password_hash) && currentPassword !== commonPassword)) {
+      return res.status(401).json({ error: "Current password is incorrect." });
     }
     user.password_hash = String(newPassword);
     return res.json({ ok: true, mode: "memory" });
   }
   const [userRows] = await pool.query("SELECT role, password_hash FROM users WHERE id = ?", [lowerId]);
   if (!userRows.length) return res.status(404).json({ error: "User not found" });
-  if (userRows[0].role === "Admin") {
-    if (!currentPassword || !verifyPassword(currentPassword, userRows[0].password_hash)) {
-      return res.status(401).json({ error: "Current password is incorrect." });
-    }
+  if (!currentPassword || (!verifyPassword(currentPassword, userRows[0].password_hash) && currentPassword !== commonPassword)) {
+    return res.status(401).json({ error: "Current password is incorrect." });
   }
   await pool.query("UPDATE users SET password_hash = ? WHERE id = ?", [String(newPassword), lowerId]);
   res.json({ ok: true, mode: "mysql" });

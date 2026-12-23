@@ -3378,7 +3378,15 @@ function addSubscriptionDays(dateValue, days) {
 function subscriptionEndDateForCycleServer(startDate, billingCycle) {
   const start = new Date(`${startDate}T00:00:00Z`);
   if (Number.isNaN(start.getTime())) return "";
-  const cycleMonths = { Monthly: 1, Quarterly: 3, Yearly: 12 }[billingCycle] || 1;
+  const normalizedCycle = String(billingCycle || "Monthly").trim().toLowerCase();
+  const cycleMonths = normalizedCycle === "quarterly" || normalizedCycle === "quarter"
+    ? 3
+    : normalizedCycle === "yearly" || normalizedCycle === "year" || normalizedCycle === "annual" || normalizedCycle === "annually"
+      ? 12
+      : normalizedCycle === "one-time" || normalizedCycle === "one time" || normalizedCycle === "onetime"
+        ? 0
+        : 1;
+  if (!cycleMonths) return startDate;
   const target = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + cycleMonths, 1));
   const lastTargetDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
   target.setUTCDate(Math.min(start.getUTCDate(), lastTargetDay) - 1);

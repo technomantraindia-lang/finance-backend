@@ -3476,6 +3476,25 @@ async function subscriptionCustomerForPaymentLink(customerId) {
   return rows[0] || null;
 }
 
+async function activeSubscriptionEndDateForCustomer(customerId) {
+  const id = String(customerId || "").trim();
+  if (!id) return "";
+  const today = subscriptionToday();
+  if (!dbAvailable) {
+    const current = memorySubscriptionSubscribers
+      .filter((item) => String(item.customerId || item.customer_id) === id)
+      .sort((first, second) => String(second.endDate || "").localeCompare(String(first.endDate || "")))[0];
+    const endDate = normalizeSubscriptionDate(current?.endDate || current?.end_date);
+    return endDate && endDate >= today ? endDate : "";
+  }
+  const [rows] = await pool.query(
+    "SELECT end_date FROM subscription_subscribers WHERE customer_id = ? ORDER BY end_date DESC, created_at DESC LIMIT 1",
+    [id]
+  );
+  const endDate = normalizeSubscriptionDate(rows[0]?.end_date);
+  return endDate && endDate >= today ? endDate : "";
+}
+
 async function rememberSubscriptionPaymentLink(paymentLink) {
   const record = {
     paymentLinkId: String(paymentLink.id || "").trim(),
@@ -3797,6 +3816,10 @@ app.post("/api/subscriptions/payment-link", asyncHandler(async (req, res) => {
   let planId = String(req.body?.planId || "").trim();
   if (!customerId) return res.status(400).json({ error: "Customer is required." });
   await pingDb();
+  const activeEndDate = await activeSubscriptionEndDateForCustomer(customerId);
+  if (activeEndDate) {
+    return res.status(409).json({ error: `Customer already has an active plan until ${activeEndDate}. Plan can be changed after expiry.` });
+  }
   const customer = await subscriptionCustomerForPaymentLink(customerId);
   if (!customer) return res.status(404).json({ error: "Customer not found." });
   if (!planId) {
@@ -3989,6 +4012,10 @@ app.post("/api/subscription-subscribers", asyncHandler(async (req, res) => {
   const endDate = normalizeSubscriptionDate(req.body?.endDate);
   if (!id || !customerId || !planId || !startDate || !endDate) return res.status(400).json({ error: "Subscriber, plan, start date and expiry date are required." });
   await pingDb();
+  const activeEndDate = await activeSubscriptionEndDateForCustomer(customerId);
+  if (activeEndDate) {
+    return res.status(409).json({ error: `Customer already has an active plan until ${activeEndDate}. Plan can be changed after expiry.` });
+  }
   if (!dbAvailable) {
     const item = { id, customerId, planId, startDate, endDate, createdAt: new Date().toISOString() };
     const index = memorySubscriptionSubscribers.findIndex((row) => row.id === id);
